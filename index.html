@@ -47,6 +47,7 @@
   .edit:hover { background: var(--soft); }
   .ex { cursor: pointer; font-size: 12px; margin-top: 4px; display: inline-block; color: var(--muted); }
   .ex.on { color: var(--gold); font-weight: 600; }
+  .del { cursor: pointer; font-size: 12px; margin-top: 6px; display: inline-block; color: #b91c1c; }
   .notes { max-width: 380px; }
   .note { margin-bottom: 6px; }
   .note .muted { margin-right: 6px; }
@@ -193,6 +194,7 @@ function rowHtml(r) {
       <div>${r.owner_phone ? `<a href="tel:${esc(r.owner_phone.replace(/\s/g, ""))}">☎️</a> ` : ""}<span class="edit" data-field="phone">${esc(r.owner_phone || "+ телефон")}</span></div>
       <div class="muted">Комиссия: <span class="edit" data-field="commission">${esc(r.crm_commission || "—")}</span></div>
       <span class="ex ${r.crm_exclusive ? "on" : ""}">💎 ${r.crm_exclusive ? "Эксклюзив" : "не эксклюзив"}</span>
+      <div><span class="del">🗑 Удалить</span></div>
     </td>
     <td>
       <select class="st" data-v="${r.crm_status || ""}"><option value="">— не связывался</option>${Object.entries(STATUS).map(([k, l]) => `<option value="${k}" ${r.crm_status === k ? "selected" : ""}>${l}</option>`).join("")}</select>
@@ -233,6 +235,11 @@ function bind() {
       if (v === null) return; await save(id, "field", { field: f, text: v }); r[col] = v.trim() || null; touch(); render();
     });
     tr.querySelector(".ex").onclick = async () => { await save(id, "exclusive", !r.crm_exclusive); r.crm_exclusive = !r.crm_exclusive; touch(); render(); };
+    tr.querySelector(".del").onclick = async () => {
+      if (!confirm(`Удалить №${id} из CRM? Вернуть можно в боте: пришлите номер ${id}.`)) return;
+      await save(id, "delete", null, `№${id} удалён`);
+      rows = rows.filter((x) => x.id !== id); render();
+    };
     const ta = tr.querySelector("textarea"); const add = async () => {
       const t = ta.value.trim(); if (!t) return; await save(id, "note", t, "Заметка сохранена");
       r.notes.unshift({ text: t, created_at: new Date().toISOString() }); touch(); render();
