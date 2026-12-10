@@ -240,6 +240,7 @@ function clientRowHtml(c) {
       <select class="st" data-v="${c.status || ""}"><option value="">—</option>${Object.entries(STATUS).map(([k, lb]) => `<option value="${k}" ${c.status === k ? "selected" : ""}>${lb}</option>`).join("")}</select>
       ${c.status === "callback" ? `<div><input class="dt" type="datetime-local" value="${localInput(c.callback_at)}"></div>` : ""}
       <div class="muted">изм. ${fmt(c.updated_at)}</div>
+      <div><span class="del">🗑 Удалить</span></div>
     </td>
     <td class="notes">${notesHtml(c.notes)}</td>
   </tr>`;
@@ -270,6 +271,11 @@ function bindClientRow(tr, c) {
   };
   tr.querySelector(".add button").onclick = add;
   ta.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) add(); };
+  tr.querySelector(".del").onclick = async () => {
+    if (!confirm(`Удалить клиента ${c.number} насовсем? Карточка и все заметки по нему сотрутся, вернуть их нельзя.`)) return;
+    await save(id, "delete", null, `${c.number} удалён`, true);
+    clients = clients.filter((x) => x.id !== id); render();
+  };
 }
 
 function bindCommon() {
