@@ -33,6 +33,7 @@
   tr.due td { background: #fff8ea; }
   a { color: var(--accent); }
   .num a { font-weight: 700; font-size: 15px; text-decoration: none; border-bottom: 2px solid var(--gold); }
+  .src-addr { color: var(--accent, #1a56db); text-decoration: underline; }
   .src { display: block; font-size: 12px; color: var(--muted); margin-top: 4px; }
   .muted { color: var(--muted); font-size: 12px; }
   .obj b { display: block; }
@@ -220,6 +221,8 @@ function notesHtml(notes) {
     <div class="add"><textarea placeholder="Новая заметка…" rows="1"></textarea><button>＋</button></div>`;
 }
 
+const SRC_NAME = { idealista: "Idealista", fotocasa: "Fotocasa", own: "💎 Эксклюзив", boe: "🔨 BOE" };
+
 function clientRowHtml(c) {
   const l = c.listing || {};
   return `<tr data-client="${c.id}" class="${isDueC(c) ? "due" : ""}">
@@ -229,7 +232,10 @@ function clientRowHtml(c) {
       <span class="muted">с ${fmt(c.created_at, { day: "numeric", month: "short" })}</span></td>
     <td class="obj"><span class="num"><a href="${esc(c.link)}" target="_blank" rel="noopener">№${l.id}</a></span>
       <span class="tag ${l.operation}">${l.operation === "rent" ? "Аренда" : "Продажа"}</span>
-      <div class="muted">${esc(l.title || l.location || "")}</div></td>
+      ${/^https?:\/\//.test(l.url || "") && l.url !== c.link
+        ? `<div><a class="src-addr" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title || l.location || "Объявление")} ↗</a></div>
+           <div class="muted">${esc(SRC_NAME[l.source] || "Оригинал")}</div>`
+        : `<div class="muted">${esc(l.title || l.location || "")}</div>`}</td>
     <td>
       <select class="st" data-v="${c.status || ""}"><option value="">—</option>${Object.entries(STATUS).map(([k, lb]) => `<option value="${k}" ${c.status === k ? "selected" : ""}>${lb}</option>`).join("")}</select>
       ${c.status === "callback" ? `<div><input class="dt" type="datetime-local" value="${localInput(c.callback_at)}"></div>` : ""}
@@ -291,7 +297,7 @@ function render() {
 }
 
 function rowHtml(r) {
-  const srcName = { idealista: "Idealista", fotocasa: "Fotocasa", own: "💎 Эксклюзив", boe: "🔨 BOE" }[r.source] || r.source;
+  const srcName = SRC_NAME[r.source] || r.source;
   const srcLink = r.link !== r.url ? `<a class="src" href="${esc(r.url)}" target="_blank" rel="noopener">${srcName} ↗</a>` : `<span class="src">${srcName}</span>`;
   const notes = r.notes;
   return `<tr data-id="${r.id}" class="${isDue(r) ? "due" : ""}">
