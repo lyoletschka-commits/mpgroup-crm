@@ -33,6 +33,9 @@
   tr.due td { background: #fff8ea; }
   a { color: var(--accent); }
   .num a { font-weight: 700; font-size: 15px; text-decoration: none; border-bottom: 2px solid var(--gold); }
+  .cobj + .cobj { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+  .addobj { cursor: pointer; font-size: 12px; margin-top: 8px; display: inline-block; color: var(--accent); }
+  .unlink { cursor: pointer; color: #b91c1c; margin-left: 6px; font-size: 12px; }
   .src-addr { color: var(--accent, #1a56db); text-decoration: underline; }
   .src { display: block; font-size: 12px; color: var(--muted); margin-top: 4px; }
   .muted { color: var(--muted); font-size: 12px; }
@@ -196,7 +199,7 @@ function renderClients() {
   const pred = CLIENT_CHIPS.find((c) => c[0] === ui.chip)[2];
   const q = ui.q.toLowerCase();
   const list = clients.filter((c) => pred(c) && (!q ||
-    [c.number, c.label, c.name, c.phone, c.listing?.id, c.listing?.title, c.listing?.location, ...c.notes.map((n) => n.text)].join(" ").toLowerCase().includes(q)))
+    [c.number, c.label, c.name, c.phone, ...[c.listing, ...(c.extra || [])].flatMap((l) => [l?.id, l?.title, l?.location]), ...c.notes.map((n) => n.text)].join(" ").toLowerCase().includes(q)))
     .sort(ui.sort === "callback"
       ? (a, b) => (a.callback_at || "9").localeCompare(b.callback_at || "9")
       : (a, b) => b.updated_at.localeCompare(a.updated_at));
@@ -223,6 +226,17 @@ function notesHtml(notes) {
 
 const SRC_NAME = { idealista: "Idealista", fotocasa: "Fotocasa", own: "💎 Эксклюзив", boe: "🔨 BOE" };
 
+/** One object of a client: our number (to the group), the address (to the original ad). Extra objects can be taken off. */
+function clientObjHtml(l, link, removable) {
+  const addr = /^https?:\/\//.test(l.url || "") && l.url !== link
+    ? `<div><a class="src-addr" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title || l.location || "Объявление")} ↗</a></div>
+       <div class="muted">${esc(SRC_NAME[l.source] || "Оригинал")}</div>`
+    : `<div class="muted">${esc(l.title || l.location || "")}</div>`;
+  return `<div class="cobj"><span class="num"><a href="${esc(link)}" target="_blank" rel="noopener">№${l.id}</a></span>
+    <span class="tag ${l.operation}">${l.operation === "rent" ? "Аренда" : "Продажа"}</span>
+    ${removable ? `<span class="unlink" data-listing="${l.id}" title="Убрать объект у клиента">✕</span>` : ""}${addr}</div>`;
+}
+
 function clientRowHtml(c) {
   const l = c.listing || {};
   return `<tr data-client="${c.id}" class="${isDueC(c) ? "due" : ""}">
@@ -230,12 +244,8 @@ function clientRowHtml(c) {
       <div><span class="edit" data-field="name">${esc(c.name || "+ имя")}</span></div>
       <div>${c.phone ? `<a href="tel:${esc(c.phone.replace(/\s/g, ""))}">☎️</a> ` : ""}<span class="edit" data-field="phone">${esc(c.phone || "+ телефон")}</span></div>
       <span class="muted">с ${fmt(c.created_at, { day: "numeric", month: "short" })}</span></td>
-    <td class="obj"><span class="num"><a href="${esc(c.link)}" target="_blank" rel="noopener">№${l.id}</a></span>
-      <span class="tag ${l.operation}">${l.operation === "rent" ? "Аренда" : "Продажа"}</span>
-      ${/^https?:\/\//.test(l.url || "") && l.url !== c.link
-        ? `<div><a class="src-addr" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title || l.location || "Объявление")} ↗</a></div>
-           <div class="muted">${esc(SRC_NAME[l.source] || "Оригинал")}</div>`
-        : `<div class="muted">${esc(l.title || l.location || "")}</div>`}</td>
+    <td class="obj">${clientObjHtml(l, c.link, false)}${(c.extra || []).map((x) => clientObjHtml(x, x.link, true)).join("")}
+      <span class="addobj">➕ Добавить объект</span></td>
     <td>
       <select class="st" data-v="${c.status || ""}"><option value="">—</option>${Object.entries(STATUS).map(([k, lb]) => `<option value="${k}" ${c.status === k ? "selected" : ""}>${lb}</option>`).join("")}</select>
       ${c.status === "callback" ? `<div><input class="dt" type="datetime-local" value="${localInput(c.callback_at)}"></div>` : ""}
@@ -271,6 +281,19 @@ function bindClientRow(tr, c) {
   };
   tr.querySelector(".add button").onclick = add;
   ta.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) add(); };
+  tr.querySelector(".addobj").onclick = async () => {
+    const v = prompt(`Номер объекта для ${c.number} (например 72513)`, "");
+    const n = Number(String(v ?? "").replace(/\D/g, ""));
+    if (!n) return;
+    await save(id, "add_listing", n, `№${n} добавлен к ${c.number}`, true);
+    refresh();
+  };
+  tr.querySelectorAll(".unlink").forEach((el) => el.onclick = async () => {
+    const n = Number(el.dataset.listing);
+    if (!confirm(`Убрать №${n} у клиента ${c.number}? Сам объект останется в CRM.`)) return;
+    await save(id, "remove_listing", n, `№${n} убран у ${c.number}`, true);
+    c.extra = (c.extra || []).filter((x) => x.id !== n); render();
+  });
   tr.querySelector(".del").onclick = async () => {
     if (!confirm(`Удалить клиента ${c.number} насовсем? Карточка и все заметки по нему сотрутся, вернуть их нельзя.`)) return;
     await save(id, "delete", null, `${c.number} удалён`, true);
